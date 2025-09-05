@@ -1,4 +1,5 @@
-import { h, type App } from 'vue'
+import { type App } from 'vue'
+import MFELoader from './components/MFELoader.vue'
 import type { Router, RouteRecordRaw } from 'vue-router'
 
 export type MFE = {
@@ -12,6 +13,8 @@ type MfeConfig = {
   name: string
   loader: () => Promise<MFE>
 }
+
+export const TOO_LONG_TIMEOUT = 5000
 
 export class MfeManager {
   private app: App
@@ -39,10 +42,7 @@ export class MfeManager {
     const wildcardRoute: RouteRecordRaw = {
       path: `/mfe/${mfeConfig.name}/:pathMatch(.*)*`,
       name: this.wildcardRouteName(mfeConfig.name),
-      component: {
-        // Show a loading component while the MFE is loading
-        render: () => h('div', 'Loading...'),
-      },
+      component: MFELoader,
       beforeEnter: async (to, _from, next) => {
         // Do not actually guard the route, show the loading component
         next()
@@ -64,8 +64,8 @@ export class MfeManager {
       await this.ensureMfeLoaded(mfeName)
       await this.router.replace(fullPath)
     } catch (error) {
-      // We need to do something here with errors
-      console.error('Error loading MFE in background', error)
+      // TODO: We need to do something here. Redirect to an error page?
+      throw error
     }
   }
 
@@ -97,7 +97,16 @@ export class MfeManager {
     }
 
     try {
-      const mfe = await config.loader()
+      // Type this with never since it never resolves, just rejects
+      // this lets TS know that the result of the Promise is
+      // an MFE type
+      const tookTooLongPromise = new Promise<never>((resolve, reject) => {
+        setTimeout(() => {
+          reject(new Error('MFE loading took too long'))
+        }, TOO_LONG_TIMEOUT)
+      })
+
+      const mfe = await Promise.race([config.loader(), tookTooLongPromise])
 
       // If the MFE successfully loads we can remove the wildcard route
       this.router.removeRoute(this.wildcardRouteName(mfeName))
@@ -113,7 +122,6 @@ export class MfeManager {
       this.loadedMFEs.set(mfeName, mfe)
       return mfe
     } catch (error) {
-      console.error('Error loading MFE', error)
       throw error
     }
   }
