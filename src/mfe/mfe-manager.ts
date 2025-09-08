@@ -1,18 +1,7 @@
 import { type App } from 'vue'
-import MFELoader from './components/MFELoader.vue'
+import MFELoader from './MFELoader.vue'
 import type { Router, RouteRecordRaw } from 'vue-router'
-
-export type MFE = {
-  // Here we can add global components, plugins, routes, etc.
-  init: (options: { app: App; router: Router; basePath: string }) => Promise<void>
-  // Any cleanup we might have
-  destroy?: () => void
-}
-
-type MfeConfig = {
-  name: string
-  loader: () => Promise<MFE>
-}
+import type { MFE, MfeConfig } from './types'
 
 export const TOO_LONG_TIMEOUT = 5000
 
@@ -88,6 +77,7 @@ export class MfeManager {
   private async loadMfeInBackground(mfeName: string, fullPath: string) {
     try {
       await this.ensureMfeLoaded(mfeName)
+      // Replace the route so that Vue reevaluates what needs to be rendered
       await this.router.replace(fullPath)
     } catch (error) {
       // TODO: We need to do something here. Redirect to an error page?
@@ -135,7 +125,7 @@ export class MfeManager {
     }
 
     try {
-      // Type this with never since it never resolves, just rejects
+      // Type this with `never` since it never resolves, just rejects
       // this lets TS know that the result of the Promise is
       // an MFE type
       const tookTooLongPromise = new Promise<never>((resolve, reject) => {
@@ -149,13 +139,11 @@ export class MfeManager {
       // If the MFE successfully loads we can remove the wildcard route
       this.router.removeRoute(this.wildcardRouteName(mfeName))
 
-      if (mfe.init) {
-        await mfe.init({
-          app: this.app,
-          router: this.router,
-          basePath: `/mfe/${mfeName}`,
-        })
-      }
+      await mfe.init({
+        app: this.app,
+        router: this.router,
+        basePath: `/mfe/${mfeName}`,
+      })
 
       this.loadedMFEs.set(mfeName, mfe)
       return mfe
@@ -172,7 +160,11 @@ export class MfeManager {
    */
   unloadMFE(mfeName: string) {
     const mfe = this.loadedMFEs.get(mfeName)
-    mfe?.destroy?.()
+
+    mfe?.destroy?.({
+      app: this.app,
+      router: this.router,
+    })
 
     // Reregister the wildcard route for future deep links
     const mfeConfig = this.mfeConfigs.get(mfeName)

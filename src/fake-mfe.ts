@@ -1,11 +1,19 @@
 import { h } from 'vue'
-import type { MFE } from './mfe-manager'
+import type { MFE } from './mfe'
 import { RouterView } from 'vue-router'
 
 const fakeMfe: MFE = {
-  init: async ({ router, basePath }) => {
+  init: async ({ /* app, */ basePath, router }) => {
+    /*
+     * app.component('Some global component', SomeGlobalComponent)
+     * app.use(SomePlugin)
+     * app.use(translationPlugin)
+     * etc
+     */
+
     router.addRoute({
       path: `${basePath}/fake-mfe`,
+      name: 'fake-mfe-root',
       component: {
         render: () => h('div', [h('div', 'Fake MFE'), h(RouterView)]),
       },
@@ -25,8 +33,9 @@ const fakeMfe: MFE = {
       ],
     })
   },
-  destroy: () => {
-    console.log('Destroyed fake MFE')
+  destroy: ({ router }) => {
+    // I wonder if this removes all the children too?
+    router.removeRoute('fake-mfe-root')
   },
 }
 
